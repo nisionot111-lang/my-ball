@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>כדור האתגר - גרסת מובייל</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #222;
+            overflow: hidden; /* מונע גלילה של הדף */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            color: white;
+            font-family: Arial, sans-serif;
+            user-select: none; /* מונע בחירת טקסט בטעות */
+            -webkit-touch-callout: none;
+        }
+
+        #game-container {
+            position: relative;
+            width: 800px;
+            height: 600px;
+            background-color: #333;
+            border: 4px solid #555;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+        }
+
+        @media (max-width: 800px) {
+            #game-container {
+                width: 100vw;
+                height: 75vw; /* שומר על יחס גובה-רוחב */
+                border: none;
+            }
+        }
+
+        #ball {
+            position: absolute;
+            width: 40px;
+            height: 40px;
+            background-color: #ff4757;
+            border-radius: 50%;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            transition: background-color 0.3s;
+            z-index: 10;
+        }
+
+        .obstacle {
+            position: absolute;
+            background-color: #ffa502;
+            border-radius: 5px;
+            z-index: 5;
+        }
+
+        #finish {
+            position: absolute;
+            width: 60px;
+            height: 60px;
+            background-color: #2ed573;
+            border-radius: 10px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-weight: bold;
+            font-size: 14px;
+            color: #1e3718;
+            box-shadow: 0 0 15px #2ed573;
+            z-index: 5;
+        }
+
+        #message {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background-color: rgba(0,0,0,0.8);
+            padding: 10px 20px;
+            border-radius: 10px;
+            font-size: 18px;
+            display: none;
+            z-index: 20;
+        }
+
+        #stats {
+            position: absolute;
+            bottom: 10px;
+            left: 10px;
+            font-size: 14px;
+            color: #aaa;
+            z-index: 20;
+        }
+
+        /* --- בקרי מגע (חיצים) --- */
+        #controls-container {
+            position: fixed;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+            z-index: 100; /* הכי גבוה שיש */
+            /* מציג את החיצים רק במסכים קטנים */
+            display: none;
+        }
+
+        /* מציג את הפקדים רק בטלפונים */
+        @media (max-width: 1024px) or (pointer: coarse) {
+            #controls-container {
+                display: flex;
+            }
+            #game-container {
+                /* משאיר מקום לפקדים בתחתית */
+                margin-bottom: 220px;
+            }
+        }
+
+        .control-row {
+            display: flex;
+            gap: 15px;
+        }
+
+        .touch-btn {
+            width: 70px;
+            height: 70px;
+            background-color: rgba(255, 255, 255, 0.15);
+            border: 2px solid rgba(255, 255, 255, 0.4);
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 30px;
+            color: rgba(255, 255, 255, 0.8);
+            cursor: pointer;
+            -webkit-tap-highlight-color: transparent; /* מבטל הבזק כחול בנגיעה */
+            transition: background-color 0.1s, transform 0.1s;
+        }
+
+        /* אפקט בזמן שלוחצים (עם האצבע) */
+        .touch-btn:active {
+            background-color: rgba(255, 255, 255, 0.4);
+            transform: scale(0.92);
+        }
+
+    </style>
+</head>
+<body>
+
+    <div id="message"></div>
+    <div id="stats">שלב 1 | פסילות: 0</div>
+
+    <div id="game-container">
+        <div id="ball"></div>
+        <div id="finish">סוף</div>
+        </div>
+
+    <div id="controls-container">
+        <div class="control-row">
+            <div id="btn-up" class="touch-btn">⬆️</div>
+        </div>
+        <div class="control-row">
+            <div id="btn-left" class="touch-btn">⬅️</div>
+            <div id="btn-down" class="touch-btn">⬇️</div>
+            <div id="btn-right" class="touch-btn">➡️</div>
+        </div>
+    </div>
+
+    <script>
+        const container = document.getElementById('game-container');
+        const ball = document.getElementById('ball');
+        const finish = document.getElementById('finish');
+        const message = document.getElementById('message');
+        const stats = document.getElementById('stats');
+
+        // גודל הקונטיינר והכדור
+        let containerWidth, containerHeight;
+        const ballSize = 40;
+
+        // מיקום התחלתי של הכדור
+        let ballX = 50;
+        let ballY = 50;
+        let deaths = 0;
+        let currentLevel = 1;
+        let speed = 10;
+        let isLevelComplete = false;
+
+        // משתנים למעקב אחר תנועה (עבור חיצי מסך)
+        let isMoving = {
+            up: false,
+            down: false,
+            left: false,
+            right: false
+        };
+        let touchInterval; // אינטרוול לתנועה רציפה בנגיעה
+
+        // הגדרות שלבים (מיקום מכשולים וסיום)
+        const levels = [
+            // שלב 1
+            {
+                finish: { top: 480, left: 680 },
+                obstacles: [
+                    { top: 150, left: 0, width: 600, height: 30 },
+                    { top: 350, left: 200, width: 600, height: 30 },
+                    { top: 0, left: 750, width: 30, height: 400 }
+                ]
+            },
+            // שלב 2 (קשה יותר)
+            {
+                finish: { top: 50, left: 680 },
+                obstacles: [
+                    { top: 0, left: 150, width: 30, height: 500 },
+                    { top: 150, left: 150, width: 400, height: 30 },
+                    { top: 350, left: 350, width: 450, height: 30 },
+                    { top: 450, left: 0, width: 250, height: 30 },
+                    { top: 150, left: 700, width: 30, height: 250 }
+                ]
+            },
+            // שלב 3 (הכי קשה)
+            {
+                finish: { top: 500, left: 50 },
+                obstacles: [
+                    { top: 0, left: 0, width: 800, height: 10 },
+                    { top: 590, left: 0, width: 800, height: 10 },
+                    { top: 0, left: 0, width: 10, height: 600 },
+                    { top: 0, left: 790, width: 10, height: 600 },
+                    // מבוך
+                    { top: 100, left: 100, width: 600, height: 10 },
+                    { top: 100, left: 700, width: 10, height: 400 },
+                    { top: 500, left: 200, width: 510, height: 10 },
+                    { top: 200, left: 100, width: 10, height: 310 },
+                    { top: 200, left: 100, width: 300, height: 10 },
+                    { top: 200, left: 500, width: 10, height: 200 },
+                    { top: 300, left: 200, width: 310, height: 10 },
+                    { top: 400, left: 100, width: 10, height: 110 }
+                ]
+            }
+        ];
+
+        // פונקציה לעדכון גודל הקונטיינר (חשוב למובייל)
+        function updateContainerSize() {
+            containerWidth = container.offsetWidth;
+            containerHeight = container.offsetHeight;
+            loadLevel(currentLevel); // טוען מחדש את השלב כדי למקם נכון
+        }
+
+        // פונקציה לטעינת שלב
+        function loadLevel(levelNumber) {
+            isLevelComplete = false;
+            ball
